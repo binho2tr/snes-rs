@@ -1,159 +1,99 @@
 # snes-rs
 
-Emulador de Super Nintendo em Rust, com foco em precisão no desktop.
-Escrito do zero; o Snes9x serve para comparar resultados. A exceção é o DSP-4 (veja o fim).
+A Super Nintendo emulator for the desktop, written in Rust.
 
-## Estado
+[Leia em português](README.pt-BR.md) · [Download](https://github.com/binho2tr/snes-rs/releases/latest)
 
-| Parte | Situação |
+![Home screen, with the selected game on top and rows of box art](docs/home.jpg)
+
+## Features
+
+- **Cycle-stepped core:** 65C816, SPC700, sound DSP, DMA/HDMA and every PPU mode. The core
+  is `no_std`, with no dependencies and no `unsafe`.
+- **Cartridge chips:** SuperFX, SA-1, CX4, DSP-1 and DSP-4.
+- **Game library:** box art, facts and stories are downloaded once and kept on disk. You can
+  turn downloads off.
+- **Save states:** resume where you left off, plus a quick state and six slots per game.
+- **GPU video filters:** scanlines, CRT, Trinitron, NTSC composite, RF, LCD, Scale2x and xBR,
+  all adjustable while you play.
+- **Keyboard and USB gamepads:** L3 + R3 opens the menu.
+
+The interface is in Brazilian Portuguese only for now. Game stories are available in
+Portuguese and English.
+
+| CRT filter | Filter settings |
 |---|---|
-| CPU 65C816, com interrupções | pronta |
-| Barramento, LoROM/HiROM/ExHiROM, SRAM | pronto |
-| DMA, HDMA, timers, controles, multiplicação e divisão | prontos |
-| PPU: modos 0 a 7, sprites, janelas, mistura, mosaico, interlace | pronta |
-| Janela, teclado, controle e save em desktop | prontos |
-| SPC700 e DSP de som | prontos |
-| SuperFX, SA-1 e CX4 | prontos |
-| DSP-1 e DSP-4 | prontos, reproduzindo os comandos |
-| DSP-2, DSP-3, S-DD1, SPC7110 | a fazer |
+| ![Super Mario Kart with the CRT filter](docs/crt.jpg) | ![Filter settings beside the running game](docs/filters.jpg) |
 
-Roda jogos com imagem e som, menos os que dependem de um chip ainda não emulado.
+![Game page, with summary, box art and facts](docs/details.jpg)
 
-## Estrutura
+## Download
 
-- `crates/snes-core`: o emulador. `no_std`, sem dependências e sem `unsafe`.
-- `crates/snes-desktop`: a janela, que gera o executável `snes-rs`.
-- `crates/snes-cli`: ferramenta de linha de comando.
-- `crates/rom-file`: leitura de ROMs, soltas ou em `.zip`.
-- `crates/sst-65816` e `crates/sst-spc700`: testes por instrução das duas CPUs.
+Windows and Linux builds are on the
+[Releases](https://github.com/binho2tr/snes-rs/releases/latest) page. Unpack and open
+`snes-rs`. The Windows build is not signed, so Windows may warn you the first time.
 
-A CPU faz uma chamada ao trait `Bus` por ciclo (`read`, `write` ou `idle`). O
-barramento cobra os master clocks e avança o resto do console, então a
-sincronização por ciclo não depende de nada dentro da CPU.
+No games are included. On first run, the program asks for your ROM folder.
 
-## Baixar
+## Build
 
-Os pacotes para Windows e Linux ficam em
-[Releases](https://github.com/binho2tr/snes-rs/releases). Para lançar outra versão,
-mude `version` no `Cargo.toml`, atualize `NOTAS.md` e envie uma etiqueta `vX.Y.Z`: o
-GitHub compila, testa e publica.
-
-## Jogar
+With a recent stable Rust:
 
 ```
 cargo run --release -p snes-desktop
 ```
 
-Na primeira vez, escolha a pasta das ROMs. O executável fica em
-`target/release/snes-rs` e também aceita uma ROM ou uma pasta como argumento.
+On Debian or Ubuntu, first install
+`libasound2-dev libudev-dev libssl-dev libgtk-3-dev`.
 
-A tela inicial mostra o jogo selecionado rodando ao vivo e as fileiras de
-recentes, favoritos e gêneros. Os gêneros saem dos nomes dos arquivos
-(`library.rs`) e, quando o nome não diz, do banco do libretro.
+## Controls
 
-As caixas, as fichas e as histórias em português e em inglês são baixadas uma vez,
-em segundo plano, e ficam no computador (`catalog.rs`). A Wikipédia recebe um
-pedido por segundo, então as histórias de uma coleção grande levam alguns minutos.
-Dá para desligar em Configurações, Biblioteca. Sem caixa, a capa é uma tela do
-próprio jogo. Para usar outra, abra o menu do jogo e escolha "Usar esta tela como
-capa", ou ponha uma imagem com o nome da ROM na pasta `capas`.
-
-Ao sair de um jogo, o momento é guardado, e "Continuar" volta a ele. Há ainda um
-estado rápido e seis lugares por jogo, em `estados`. Um estado só abre na mesma ROM.
-Antes de restaurar, o save atual é copiado para um arquivo `.srm.antes`.
-
-Os filtros de vídeo rodam na placa de vídeo (`ui/picture.rs` e `shaders/`): pixels
-uniformes, bilinear, Scale2x, xBR, linhas de varredura, TV de tubo, Trinitron,
-monitor profissional, vídeo composto NTSC, antena e LCD. No menu do jogo, "Filtros de
-vídeo" mostra o resultado na hora e deixa ajustar cada parte. Se a placa não
-aceitar os filtros, a imagem aparece sem eles.
-
-| Nos menus | Teclado | Controle |
-|---|---|---|
-| Navegar | setas | direcional |
-| Escolher | Enter | B (o de baixo) ou Start |
-| Voltar | Esc | A (o da direita) |
-| Minha lista | F | X ou Y |
-| Seção anterior e próxima, nas configurações | PageUp, PageDown | L, R |
-| Menu, com a opção de fechar | Esc, na tela inicial | L3 e R3 juntos |
-
-| No jogo | Função |
+| In game | |
 |---|---|
-| Setas, Z X A S, Q W | direcional, B A Y X, L R (dá para trocar) |
+| Arrows, Z X A S, Q W | D-pad, B A Y X, L R (can be changed) |
 | Enter, Backspace | Start, Select |
-| Esc; L3 e R3 juntos; ou Start e Select seguros | menu |
-| F5, F8 | guarda e restaura o estado rápido |
-| F9, F11 | reset, tela cheia |
-| P, Tab | pausa, acelera |
+| Esc, or L3 + R3 | Menu |
+| F5, F8 | Save and load the quick state |
+| F9, F11 | Reset, full screen |
+| P, Tab | Pause, fast-forward |
 
-Configurações, perfil, saves, estados e capas ficam em `%APPDATA%\snes-rs` (no Linux,
-`~/.local/share/snes-rs`). Saves da pasta `saves/`, usada até a versão 0.6, são
-copiados na primeira vez que o jogo abre. O original não é alterado.
+## Compatibility
 
-## Ferramentas
+| Status | |
+|---|---|
+| Not supported yet | Games with DSP-2, DSP-3, S-DD1 (Star Ocean) or SPC7110 |
+| Known problem | Jelly Boy 1 and 2 stop while waiting for the sound processor |
+| Little tested | DSP-1 games other than Super Mario Kart |
 
-```
-cargo run --release -p snes-cli -- info  jogo.sfc
-cargo run --release -p snes-cli -- run   jogo.sfc --quadros 600 --imagem tela.png --audio som.wav
-cargo run --release -p snes-cli -- run   jogo.sfc --toques 300-310:start,400-900:b+direita --imagem t.png --serie 100
-cargo run --release -p snes-cli -- trace jogo.sfc --instrucoes 50000 --saida trace.txt
-cargo run --release -p snes-cli -- check pasta/das/roms --imagens telas
-```
+Found a game that misbehaves? Please
+[open an issue](https://github.com/binho2tr/snes-rs/issues) with the game name, where it
+happens and a screenshot. Please do not attach ROMs.
 
-`check` executa todas as ROMs da pasta, sem alterá-las, mostra até onde cada
-uma chegou e, com `--imagens`, salva a tela de cada uma.
+## How it is tested
 
-## Limitações conhecidas
+- Unit tests run on Windows and Linux on every push.
+- Both CPUs can be checked against the per-instruction
+  [SingleStepTests](https://github.com/SingleStepTests).
+- DSP-1 results matched bsnes on more than 10 million random commands.
 
-- O refresh da WRAM e a entrada do HDMA usam posições fixas na linha; no console
-  elas variam alguns clocks.
-- O DSP de som calcula cada amostra de uma vez, em vez de espalhar as etapas
-  pelos 32 ciclos.
-- O SA-1 e o SuperFX não perdem tempo disputando a memória com a CPU principal.
-- O DSP-4 responde na hora. O programa interno do chip não vem na ROM do jogo.
-- Mudanças de registrador no meio da linha têm precisão de um pixel, sem os
-  atrasos internos de busca da PPU.
+Architecture, command-line tools and known accuracy limits are described in the
+[Portuguese README](README.pt-BR.md).
 
-## Testes
+## Use of AI
 
-```
-cargo test
-```
+Most of the code was written with an AI assistant (Claude), directed and tested by the
+author.
 
-Testes por instrução (o download ocupa 2,6 GB em disco):
+## License
 
-```
-git clone --depth 1 https://github.com/SingleStepTests/65816 ../65816
-cargo run --release -p sst-65816 -- ../65816/v1
-cargo run --release -p sst-65816 -- ../65816/v1 a9     # só um opcode
-```
+The code written for snes-rs is under the [MIT license](LICENSE).
 
-O mesmo para o SPC700:
+**Exception:** `dsp4.rs` follows Snes9x and is for **non-commercial use only**. It is part
+of the default build, so the same limit applies to the downloads. See
+[licencas](licencas/README.md) for this and other third-party terms.
 
-```
-git clone --depth 1 https://github.com/SingleStepTests/spc700 ../spc700
-cargo run --release -p sst-spc700 -- ../spc700/v1
-```
+Thanks to Snes9x, ares, bsnes, libretro, SingleStepTests, Hyllian (xBR), and to Overload,
+The Dumper, Neviksti and Andreas Naive for their research on the DSP chips. Stories come from
+Wikipedia (CC BY-SA 4.0).
 
-Benchmark da CPU:
-
-```
-cargo run --release -p snes-core --example bench
-```
-
-## Origem do que foi reaproveitado
-
-- `dsp4.rs` segue o protocolo e as fórmulas do `dsp4.cpp` do Snes9x, cuja licença
-  só permite uso não comercial. Para publicar com outra licença, troque ou retire
-  esse arquivo.
-- Os textos das licenças do Snes9x e do ares estão em `licencas/`.
-- `dsp1.rs` é próprio. O funcionamento do chip foi levantado por Overload, The Dumper,
-  Neviksti e Andreas Naive, e as respostas foram comparadas com as do bsnes.
-- As instruções do CX4 seguem as documentadas pelo projeto ares (licença ISC).
-- O filtro xBR segue as regras do xBR de Hyllian (licença MIT), reescritas aqui. Os
-  outros filtros são próprios.
-- A fonte Figtree, em `crates/snes-desktop/assets`, tem licença OFL.
-- As fichas vêm do libretro-database e as caixas, do libretro-thumbnails.
-- As histórias são da Wikipédia (CC BY-SA 4.0), com o artigo citado na tela. Os
-  resumos de `assets/resumos.tsv` foram escritos para o projeto, para jogos sem
-  artigo em português.
+Super Nintendo is a trademark of Nintendo. This project is not affiliated with Nintendo.

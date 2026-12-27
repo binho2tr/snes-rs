@@ -18,7 +18,9 @@ folder.mkdir(parents=True, exist_ok=True)
 suffix = ".exe" if os.name == "nt" else ""
 for program in ["snes-rs", "snes-cli"]:
     shutil.copy2(root / "target" / "release" / (program + suffix), folder)
-shutil.copy2(root / "README.md", folder / "LEIA-ME.md")
+shutil.copy2(root / "README.pt-BR.md", folder / "LEIA-ME.md")
+shutil.copy2(root / "README.md", folder)
+shutil.copy2(root / "LICENSE", folder)
 licenses = folder / "licencas"
 shutil.copytree(root / "licencas", licenses, dirs_exist_ok=True)
 shutil.copy2(root / "crates/snes-desktop/assets/OFL.txt", licenses / "fonte-figtree.txt")
