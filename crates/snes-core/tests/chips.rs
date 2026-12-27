@@ -1,4 +1,4 @@
-//! SuperFX e SA-1, vistos pelo barramento da CPU principal.
+//! Os chips dos cartuchos, vistos pelo barramento da CPU principal.
 
 use snes_core::{Bus, Cartridge, System};
 
@@ -252,4 +252,70 @@ fn dsp4_monta_sprites_e_a_tabela_alta() {
     dsp4(&mut system, &[0x0006]);
     let high = [(); 16].map(|()| dsp4_word(&mut system));
     assert_eq!((high[0], &high[1..]), (0b0100, &[0; 15][..]));
+}
+
+/// ROM com DSP-1. Conforme o mapa e o tamanho, o chip muda de lugar.
+fn dsp1_cartridge(map_mode: u8, size: usize) -> Cartridge {
+    let mut rom = vec![0; size];
+    let base = if map_mode & 1 == 0 { 0x7fc0 } else { 0xffc0 };
+    rom[base & !0x7fff] = 0x78;
+    rom[base..base + 0x15].fill(b'T');
+    rom[base + 0x15] = map_mode;
+    rom[base + 0x16] = 0x03;
+    rom[base + 0x1c..base + 0x20].copy_from_slice(&[0xff, 0xff, 0, 0]);
+    rom[base + 0x3c..base + 0x3e].copy_from_slice(&[0x00, 0x80]);
+    Cartridge::load(&rom).unwrap()
+}
+
+/// Manda um comando ao DSP-1 e lê a resposta.
+fn dsp1(system: &mut System, port: u32, command: u8, input: &[i16], count: usize) -> Vec<i16> {
+    system.write(port, command);
+    for byte in input.iter().flat_map(|word| word.to_le_bytes()) {
+        system.write(port, byte);
+    }
+    let mut word = || i16::from_le_bytes([system.read(port), system.read(port)]);
+    (0..count).map(|_| word()).collect()
+}
+
+/// Comando, entrada e resposta esperada, conferidas com o DSP-1 do bsnes.
+#[rustfmt::skip]
+const DSP1: [(u8, &[i16], &[i16]); 15] = [
+    (0x00, &[-12345, 23456], &[-8837]),
+    (0x10, &[4660, 0], &[28802, 3]),
+    (0x04, &[8192, 1000], &[707, 707]),
+    (0x28, &[300, -400, 1200], &[1299]),
+    (0x0c, &[16384, 100, 200], &[199, -99]),
+    (0x1c, &[4096, 8192, 12288, 1000, 2000, 3000], &[-928, 3621, -85]),
+    (0x14, &[100, 200, 300, 400, 500, 600], &[485, 710, 892]),
+    (0x11, &[32767, 4096, 8192, 12288], &[]),
+    (0x1d, &[1000, 2000, 3000], &[1115, -503, 1412]),
+    (0x13, &[1000, 2000, 3000], &[1230, 1402, 104]),
+    (0x1b, &[1000, 2000, 3000], &[1116]),
+    (0x02, &[1024, 1280, 32, 256, 192, 8192, 13312], &[0, -58, 1096, 1207]),
+    (0x06, &[896, 1152, 0], &[-131, 22, 184]),
+    (0x0e, &[10, 20], &[1035, 1267]),
+    (0x0a, &[0], &[348, -1202, 348, 1201, 348, -1202, 348, 1201]),
+];
+
+#[test]
+fn dsp1_responde_nos_tres_enderecos() {
+    let places = [
+        (0x20, 0x8_0000, 0x20_8000, 0x20_c000),
+        (0x20, 0x20_0000, 0x60_0000, 0x60_4000),
+        (0x21, 0x8_0000, 0x00_6000, 0x00_7000),
+    ];
+    for (map_mode, size, data, status) in places {
+        let mut system = System::new(dsp1_cartridge(map_mode, size));
+        assert_eq!(system.read(status), 0x84, "à espera de comando");
+        for (command, input, expected) in DSP1 {
+            let output = dsp1(&mut system, data, command, input, expected.len());
+            assert_eq!(output, expected, "comando {command:02x}");
+        }
+        // O último é o que segue de linha em linha até receber $8000.
+        assert_eq!(system.read(status), 0x80);
+        for byte in [0x00, 0x80].repeat(4) {
+            system.write(data | 0x80_0000, byte);
+        }
+        assert_eq!(system.read(status), 0x84);
+    }
 }

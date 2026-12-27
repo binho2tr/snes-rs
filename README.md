@@ -14,8 +14,8 @@ Escrito do zero; o Snes9x serve para comparar resultados. A exceção é o DSP-4
 | Janela, teclado, controle e save em desktop | prontos |
 | SPC700 e DSP de som | prontos |
 | SuperFX, SA-1 e CX4 | prontos |
-| DSP-4 | pronto, reproduzindo os comandos |
-| DSP-1 a DSP-3, S-DD1, SPC7110 | a fazer |
+| DSP-1 e DSP-4 | prontos, reproduzindo os comandos |
+| DSP-2, DSP-3, S-DD1, SPC7110 | a fazer |
 
 Roda jogos com imagem e som, menos os que dependem de um chip ainda não emulado.
 
@@ -147,6 +147,8 @@ cargo run --release -p snes-core --example bench
   só permite uso não comercial. Para publicar com outra licença, troque ou retire
   esse arquivo.
 - Os textos das licenças do Snes9x e do ares estão em `licencas/`.
+- `dsp1.rs` é próprio. O funcionamento do chip foi levantado por Overload, The Dumper,
+  Neviksti e Andreas Naive, e as respostas foram comparadas com as do bsnes.
 - As instruções do CX4 seguem as documentadas pelo projeto ares (licença ISC).
 - O filtro xBR segue as regras do xBR de Hyllian (licença MIT), reescritas aqui. Os
   outros filtros são próprios.

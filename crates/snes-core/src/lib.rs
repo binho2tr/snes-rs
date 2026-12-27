@@ -14,6 +14,7 @@ pub mod cpu;
 mod cx4;
 pub mod disasm;
 mod dma;
+mod dsp1;
 mod dsp4;
 pub mod io;
 pub mod ppu;

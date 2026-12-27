@@ -7,6 +7,7 @@ use alloc::vec::Vec;
 use core::fmt;
 
 use crate::cx4::Cx4;
+use crate::dsp1::{self, Dsp1};
 use crate::dsp4::{self, Dsp4};
 use crate::sa1::{self, Sa1};
 use crate::state::State;
@@ -75,7 +76,7 @@ pub struct Header {
 impl Header {
     /// O jogo roda por completo, sem depender de um chip que ainda falta?
     pub fn is_supported(&self) -> bool {
-        matches!(self.coprocessor, None | Some("SuperFX" | "SA-1" | "CX4" | "DSP-4"))
+        matches!(self.coprocessor, None | Some("SuperFX" | "SA-1" | "CX4" | "DSP-1" | "DSP-4"))
     }
 }
 
@@ -96,6 +97,7 @@ enum Chip {
     SuperFx(Box<SuperFx>),
     Sa1(Box<Sa1>),
     Cx4(Box<Cx4>),
+    Dsp1(Box<Dsp1>),
     Dsp4(Box<Dsp4>),
 }
 
@@ -153,6 +155,7 @@ impl Cartridge {
             Some("SuperFX") => Chip::SuperFx(Box::default()),
             Some("SA-1") => Chip::Sa1(Box::new(Sa1::new(self.header.region == Region::Pal))),
             Some("CX4") => Chip::Cx4(Box::new(Cx4::new(self.header.region.frequency()))),
+            Some("DSP-1") => Chip::Dsp1(Box::default()),
             Some("DSP-4") => Chip::Dsp4(Box::default()),
             _ => Chip::None,
         };
@@ -174,13 +177,13 @@ impl Cartridge {
     /// O cartucho tem um processador que precisa acompanhar o relógio?
     #[inline(always)]
     pub(crate) fn has_processor(&self) -> bool {
-        !matches!(self.chip, Chip::None | Chip::Dsp4(_))
+        !matches!(self.chip, Chip::None | Chip::Dsp1(_) | Chip::Dsp4(_))
     }
 
     /// Avança o processador do cartucho até `clock`.
     pub(crate) fn run_until(&mut self, clock: u64) {
         match &mut self.chip {
-            Chip::None | Chip::Dsp4(_) => {}
+            Chip::None | Chip::Dsp1(_) | Chip::Dsp4(_) => {}
             Chip::Cx4(cx4) => cx4.run_until(clock, &self.rom),
             Chip::SuperFx(gsu) => {
                 gsu.run_until(clock, &mut superfx::Memory { rom: &self.rom, ram: &mut self.sram });
@@ -195,7 +198,7 @@ impl Cartridge {
     #[inline(always)]
     pub(crate) fn irq(&self) -> bool {
         match &self.chip {
-            Chip::None | Chip::Dsp4(_) => false,
+            Chip::None | Chip::Dsp1(_) | Chip::Dsp4(_) => false,
             Chip::Cx4(cx4) => cx4.irq(),
             Chip::SuperFx(gsu) => gsu.irq(),
             Chip::Sa1(sa1) => sa1.irq(),
@@ -211,6 +214,11 @@ impl Cartridge {
             }
             Chip::Sa1(sa1) => sa1.read(addr, &self.rom, &self.sram),
             Chip::Dsp4(dsp) if dsp4::is_mapped(addr) => Some(dsp.read(addr)),
+            Chip::Dsp1(dsp)
+                if dsp1::map(addr, self.header.mapping, self.rom.len()) == Some(false) =>
+            {
+                Some(dsp.read())
+            }
             _ => self.peek(addr),
         }
     }
@@ -234,6 +242,11 @@ impl Cartridge {
             Chip::Cx4(cx4) => return cx4.read(addr, &self.rom),
             Chip::Dsp4(dsp) if dsp4::is_mapped(addr) => return Some(dsp.peek(addr)),
             Chip::Dsp4(_) => {}
+            Chip::Dsp1(dsp) => match dsp1::map(addr, self.header.mapping, self.rom.len()) {
+                Some(true) => return Some(dsp.status()),
+                Some(false) => return Some(dsp.peek()),
+                None => {}
+            },
         }
         if let Some(index) = self.sram_index(addr) {
             return Some(self.sram[index]);
@@ -261,6 +274,11 @@ impl Cartridge {
             Chip::Cx4(cx4) => return cx4.write(addr, value, &self.rom),
             Chip::Dsp4(dsp) if dsp4::is_mapped(addr) => return dsp.write(addr, value),
             Chip::Dsp4(_) => {}
+            Chip::Dsp1(dsp) => match dsp1::map(addr, self.header.mapping, self.rom.len()) {
+                Some(true) => return,
+                Some(false) => return dsp.write(value),
+                None => {}
+            },
         }
         if let Some(index) = self.sram_index(addr) {
             self.sram[index] = value;
@@ -369,19 +387,20 @@ fn parse_header(header: &[u8], mapping: Mapping, rom: &[u8]) -> Header {
         mapping,
         region: if matches!(header[0x19], 0x02..=0x0c | 0x11) { Region::Pal } else { Region::Ntsc },
         fast_rom: header[0x15] & 0x10 != 0,
-        coprocessor: coprocessor(header[0x15], header[0x16]),
+        coprocessor: coprocessor(header),
         sram_size: match header[0x18] {
             size @ 1..=7 => 1024 << size,
             _ => 0,
         },
         // Sem chip, RAM no cartucho é sempre para salvar.
-        battery: coprocessor(header[0x15], header[0x16]).is_none()
+        battery: coprocessor(header).is_none()
             || matches!(header[0x16] & 0x0f, 0x2 | 0x5 | 0x6 | 0x9 | 0xa),
         checksum_ok: sum == checksum,
     }
 }
 
-fn coprocessor(map_mode: u8, chipset: u8) -> Option<&'static str> {
+fn coprocessor(header: &[u8]) -> Option<&'static str> {
+    let (map_mode, chipset, maker) = (header[0x15], header[0x16], header[0x1a]);
     // $FF é cabeçalho em branco.
     if chipset & 0x0f < 3 || chipset == 0xff {
         return None;
@@ -390,7 +409,8 @@ fn coprocessor(map_mode: u8, chipset: u8) -> Option<&'static str> {
         (0x0, _) => match (chipset, map_mode) {
             (0x03, 0x30) => "DSP-4",
             (0x05, 0x20) => "DSP-2",
-            // O DSP-3 só se distingue do DSP-1 pelo fabricante.
+            // Só se distingue do DSP-1 pelo fabricante, a Bandai.
+            (0x05, 0x30) if maker == 0xb2 => "DSP-3",
             _ => "DSP-1",
         },
         (0x1, _) => "SuperFX",
@@ -448,6 +468,7 @@ impl State for Cartridge {
             Chip::SuperFx(chip) => chip.save(out),
             Chip::Sa1(chip) => chip.save(out),
             Chip::Cx4(chip) => chip.save(out),
+            Chip::Dsp1(chip) => chip.save(out),
             Chip::Dsp4(chip) => chip.save(out),
         }
     }
@@ -459,6 +480,7 @@ impl State for Cartridge {
             Chip::SuperFx(chip) => chip.load(input),
             Chip::Sa1(chip) => chip.load(input),
             Chip::Cx4(chip) => chip.load(input),
+            Chip::Dsp1(chip) => chip.load(input),
             Chip::Dsp4(chip) => chip.load(input),
         }
     }

@@ -27,9 +27,9 @@ fn run(console: &mut Console, frames: u32) {
 
 #[test]
 fn restaurar_continua_do_mesmo_ponto() {
-    // Sem chip, SuperFX, SA-1, CX4 e DSP-4
+    // Sem chip, SuperFX, SA-1, CX4, DSP-4 e DSP-1
     for (map_mode, chipset) in
-        [(0x20, 0x02), (0x20, 0x15), (0x23, 0x35), (0x20, 0xf3), (0x30, 0x03)]
+        [(0x20, 0x02), (0x20, 0x15), (0x23, 0x35), (0x20, 0xf3), (0x30, 0x03), (0x20, 0x03)]
     {
         let mut original = Console::new(cartridge(map_mode, chipset, 3));
         run(&mut original, 5);
