@@ -1,0 +1,9 @@
+[package]
+name = "snes-cli"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+snes-core = { path = "../snes-core" }
+rom-file = { path = "../rom-file" }
+png = "0.18"

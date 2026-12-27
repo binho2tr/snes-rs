@@ -1,0 +1,70 @@
+# Testa cada envio. Em uma etiqueta v*, também monta os pacotes e publica o
+# release.
+name: Compilar
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CARGO_PROFILE_RELEASE_DEBUG: "false"
+  CARGO_PROFILE_RELEASE_STRIP: "symbols"
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - system: windows
+            runner: windows-latest
+            # Sem depender do Visual C++ Redistributable.
+            flags: "-C target-feature=+crt-static"
+          - system: linux
+            runner: ubuntu-22.04
+            flags: ""
+    runs-on: ${{ matrix.runner }}
+    env:
+      RUSTFLAGS: ${{ matrix.flags }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependências do Linux
+        if: matrix.system == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev libssl-dev libgtk-3-dev
+      - run: rustup update stable && rustup default stable
+      - run: cargo test --release --workspace --locked
+      - run: cargo build --release --workspace --locked
+      - name: Pacote
+        run: |
+          name="snes-rs-$(cargo pkgid -p snes-desktop | sed 's/.*[#@]//')-${{ matrix.system }}-x64"
+          python3 ferramentas/pacote.py "$name" || python ferramentas/pacote.py "$name"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.system }}
+          path: target/pacotes/*
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: pacotes
+          merge-multiple: true
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd pacotes && sha256sum * > SHA256.txt)
+          gh release create "$GITHUB_REF_NAME" pacotes/* \
+            --title "snes-rs ${GITHUB_REF_NAME#v}" --notes-file NOTAS.md
