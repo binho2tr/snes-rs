@@ -66,5 +66,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           (cd pacotes && sha256sum * > SHA256.txt)
-          gh release create "$GITHUB_REF_NAME" pacotes/* \
+          # O release pode já existir, se a etiqueta foi criada pela página.
+          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" --verify-tag --notes ""
+          fi
+          gh release upload "$GITHUB_REF_NAME" pacotes/* --clobber
+          gh release edit "$GITHUB_REF_NAME" \
             --title "snes-rs ${GITHUB_REF_NAME#v}" --notes-file NOTAS.md
